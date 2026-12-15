@@ -1,0 +1,49 @@
+name: Terminal checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test .NET code
+        run: dotnet test MoaidHathot.slnx -c Release
+      - name: Pack both local tool identities
+        shell: pwsh
+        run: ./tools/pack.ps1
+      - name: Install terminal test dependencies
+        working-directory: tools/terminal-tests
+        run: npm ci
+      - name: Install screenshot browser
+        working-directory: tools/terminal-tests
+        run: npx playwright install --with-deps chromium
+      - name: Exercise the terminal
+        working-directory: tools/terminal-tests
+        run: npm test
+      - name: Exercise native Sixel images
+        working-directory: tools/terminal-tests
+        run: npm run test:sixel
+      - name: Exercise both packages through DNX
+        working-directory: tools/terminal-tests
+        run: npm run test:packages
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preview-${{ matrix.os }}
+          path: |
+            artifacts/preview
+            artifacts/packages

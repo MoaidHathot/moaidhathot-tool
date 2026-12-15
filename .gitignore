@@ -72,6 +72,7 @@ BenchmarkDotNet.Artifacts/
 # .NET Core
 project.lock.json
 project.fragment.lock.json
+# Local packages, terminal recordings, and preview screenshots
 artifacts/
 
 # ASP.NET Scaffolding

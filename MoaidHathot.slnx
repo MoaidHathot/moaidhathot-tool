@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/MoaidHathot/MoaidHathot.csproj" />
+  <Project Path="tests/MoaidHathot.Tests/MoaidHathot.Tests.csproj" />
+</Solution>
