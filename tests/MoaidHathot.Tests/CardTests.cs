@@ -1,5 +1,5 @@
 using MoaidHathot.Rendering;
-using MoaidHathot.Terminal;
+using Masrah;
 using Xunit;
 
 namespace MoaidHathot.Tests;
@@ -123,7 +123,7 @@ public sealed class CardTests
         var diff = writer.Render(c);
         Assert.Contains("\x1b[4;6H", diff);
         Assert.DoesNotContain("\x1b[2J", diff);
-        Assert.EndsWith("X", diff);
+        Assert.EndsWith("X\x1b[0m", diff, StringComparison.Ordinal);
         Assert.Contains("\x1b[2J", writer.Render(new CardRenderer().Render(40, 18, new AppState())));
     }
 
@@ -156,9 +156,9 @@ public sealed class CardTests
         canvas.Text(0, 0, "link", Rgb.Hex(0xFFFFFF), link: Profile.Website);
         var output = new AnsiWriter(ColorMode.TrueColor, true).Render(canvas);
         Assert.Contains($"\x1b]8;;{Profile.Website}\x1b\\", output);
-        Assert.EndsWith("\x1b]8;;\x1b\\", output);
-        Assert.Contains("\x1b[?25h", TerminalSession.Leave);
-        Assert.EndsWith("\x1b[?1049l", TerminalSession.Leave);
+        Assert.EndsWith("\x1b]8;;\x1b\\\x1b[0m", output, StringComparison.Ordinal);
+        Assert.Contains("\x1b[?25h", TerminalSession.LeaveScreen);
+        Assert.EndsWith("\x1b[?1049l", TerminalSession.LeaveScreen);
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public sealed class CardTests
                 ? value / 255.0 / 12.92 : Math.Pow((value / 255.0 + 0.055) / 1.055, 2.4);
             return 0.2126 * Linear(c.R) + 0.7152 * Linear(c.G) + 0.0722 * Linear(c.B);
         }
-        foreach (var theme in Theme.All)
+        foreach (var theme in CardStyle.Palettes)
         {
             Assert.True((Luminance(theme.Text) + 0.05) / (Luminance(theme.Surface) + 0.05) >= 7);
             Assert.True((Luminance(theme.Muted) + 0.05) / (Luminance(theme.Surface) + 0.05) >= 4.5);

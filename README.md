@@ -24,7 +24,7 @@ Engineer at Microsoft, based in Seattle. C#, .NET, Cloud, AI, and a little auror
   hyperlinks where supported.
 - Truecolor, 256-color, and 16-color output, plus ASCII and plain-text fallbacks.
 - A paused/reduced-motion mode that sends no idle frames.
-- Built entirely with **C# / .NET 10**, with **no runtime package dependencies**.
+- Built with **C# / .NET 10** and [Masrah](https://github.com/MoaidHathot/Masrah).
   No runtime image downloads, external image encoder, emoji, or Nerd Font required.
 
 The profile lives in [`src/MoaidHathot/Profile.cs`](src/MoaidHathot/Profile.cs).
@@ -45,7 +45,7 @@ same application. To select the alias or pin this release:
 
 ```powershell
 dnx MoaidHathot.Tool
-dnx MoaidHathot@2.0.0
+dnx MoaidHathot@2.0.1
 ```
 
 For a permanent installation:
@@ -71,19 +71,23 @@ Constellation. Press **A** for the extended profile and **L** for LinkedIn.
 
 ### Run from source or test local packages
 
+The default build restores [Masrah 0.5.0-alpha.2](https://www.nuget.org/packages/Masrah/0.5.0-alpha.2)
+from NuGet and bundles the engine in both tools. To work with a sibling `Masrah`
+checkout, pass `-p:UseMasrahSource=true`. `-p:MasrahFeed=<absolute path>` adds a local feed.
+
 ```powershell
 dotnet run --project src/MoaidHathot -c Release
 ./tools/pack.ps1
-dnx --source ./artifacts/packages MoaidHathot@2.0.0
-dnx --source ./artifacts/packages MoaidHathot.Tool@2.0.0
+dnx --source ./artifacts/packages MoaidHathot@2.0.1
+dnx --source ./artifacts/packages MoaidHathot.Tool@2.0.1
 ```
 
 DNX may ask to download a package on its first run. The commands with `--source`
 use the local package feed for development checks.
 
 Both package IDs contain the same application and expose the command `moaid`.
-The pack script builds both `.nupkg` files in `artifacts/packages`; it has no
-publishing step. Pass `-Version` to build a new preview version when iterating
+The pack script builds both `.nupkg` files in `artifacts/packages` and verifies
+that their tool contents are identical. Pass `-Version` to build a new preview version when iterating
 (DNX caches packages by ID and version).
 
 ## Controls
@@ -224,8 +228,8 @@ ffmpeg -y -framerate 20 -i artifacts/preview/sixel-frames/frame-%03d.png -filter
 `npm run test:packages` runs both locally packed IDs through DNX in a real PTY,
 accepts their local-feed download prompts, and checks the default Prism, embedded
 portrait, About view, LinkedIn, demo switching, clean exit, and JSON output.
-Run `tools/pack.ps1` first. Set `MOAID_PACKAGE_VERSION` when testing a version
-other than `2.0.0`.
+Run `tools/pack.ps1` first. Set `MOAID_PACKAGE_VERSION` to test a version other
+than the project version, or `MOAID_PACKAGE_FEED` to test a different package source.
 
 To capture a real Windows Terminal preview window:
 
@@ -233,7 +237,7 @@ To capture a real Windows Terminal preview window:
 ./tools/capture-windows-terminal.ps1
 ./tools/capture-windows-terminal.ps1 -Motion
 ./tools/capture-windows-terminal.ps1 -About
-./tools/capture-windows-terminal.ps1 -PackageReference MoaidHathot@2.0.0
+./tools/capture-windows-terminal.ps1 -PackageReference MoaidHathot@2.0.1
 ```
 
 Measure CPU rendering and ANSI encoding independently of terminal transport:
@@ -242,10 +246,10 @@ Measure CPU rendering and ANSI encoding independently of terminal transport:
 dotnet run tools/measure-rendering.cs
 ```
 
-The report is saved to `artifacts/preview/rendering-metrics.json`. On the local
-Windows test machine, the full card's warm P95 render/encode time was about
-**5.6 ms**, inside a 60 FPS frame budget of **16.7 ms**. Actual presentation rate
-also depends on the terminal and connection.
+The report is saved to `artifacts/preview/rendering-metrics.json`. It measures
+150 frames after 30 warm-up frames. Compare the P95 render/encode time with the
+**16.7 ms** frame budget at 60 FPS. Presentation rate also depends on the terminal
+and connection.
 
 ### Source map
 
@@ -253,12 +257,12 @@ also depends on the terminal and connection.
 - `src/MoaidHathot/Profile.cs` — the original profile information, in one place.
 - `src/MoaidHathot/Rendering/` — layouts, typography, color palettes, 3D art.
 - `src/MoaidHathot/Rendering/PrismScene.cs` — the shaded 3D monogram and light trails.
-- `src/MoaidHathot/Rendering/PixelSurface.cs` — adaptive quadrant-cell image renderer.
+- `Masrah.PixelSurface` — adaptive quadrant-cell image renderer and depth buffer.
 - `src/MoaidHathot/Rendering/PortraitRenderer.cs` — cached, offline portrait rendering.
-- `src/MoaidHathot/Terminal/SixelEncoder.cs` — native pixel-image encoding and palette quantization.
-- `src/MoaidHathot/Terminal/TerminalInput.cs` — keyboard/terminal-report multiplexing.
+- `Masrah.SixelEncoder` — native pixel-image encoding and palette quantization.
+- `Masrah.TerminalInput` — keyboard/terminal-report multiplexing.
 - `src/MoaidHathot/Rendering/ProfileDetailsRenderer.cs` — the extended profile.
-- `src/MoaidHathot/Terminal/` — capability detection, ANSI diff writer, terminal lifecycle.
+- `Masrah.Stage` — frame loop, capability detection, ANSI diff writer, terminal lifecycle.
 - `tests/MoaidHathot.Tests/` — layout, input, color, accessibility, and rendering regressions.
 - `tools/pack.ps1` — builds both NuGet identities from the same project.
 

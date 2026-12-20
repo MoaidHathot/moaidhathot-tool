@@ -1,4 +1,4 @@
-using MoaidHathot.Terminal;
+using Masrah;
 using Xunit;
 
 namespace MoaidHathot.Tests;
@@ -10,19 +10,19 @@ public sealed class CompatibilityTests
     [InlineData("TERM", "dumb")]
     public void AccessibilityEnvironmentWinsEvenOverForcedColor(string variable, string value)
     {
-        var caps = TerminalCapabilities.Detect(AppOptions.Parse(["--color", "truecolor"]), false, false, true,
+        var caps = TerminalCapabilities.Detect(AppOptions.Parse(["--color", "truecolor"]).Display, false, false, true,
             key => key == variable ? value : null);
         Assert.Equal(ColorMode.None, caps.Colors);
-        Assert.False(caps.Interactive);
+        Assert.True(CardApp.UsePlainText(caps));
     }
 
     [Fact]
     public void RedirectedOutputNeverStartsAnInteractiveSession()
     {
-        var auto = TerminalCapabilities.Detect(AppOptions.Parse([]), true, false, true, _ => null);
+        var auto = TerminalCapabilities.Detect(AppOptions.Parse([]).Display, true, false, true, _ => null);
         Assert.Equal(ColorMode.None, auto.Colors);
         Assert.False(auto.Interactive);
-        var forced = TerminalCapabilities.Detect(AppOptions.Parse(["--color", "256"]), true, false, true, _ => null);
+        var forced = TerminalCapabilities.Detect(AppOptions.Parse(["--color", "256"]).Display, true, false, true, _ => null);
         Assert.Equal(ColorMode.Ansi256, forced.Colors);
         Assert.False(forced.Interactive);
         Assert.False(forced.Hyperlinks);
@@ -35,7 +35,7 @@ public sealed class CompatibilityTests
     [InlineData("xterm-kitty", null, (int)ColorMode.TrueColor)]
     public void UnixTerminalColorCapabilitiesAreDetected(string term, string? colorTerm, int expected)
     {
-        var caps = TerminalCapabilities.Detect(AppOptions.Parse([]), false, false, false,
+        var caps = TerminalCapabilities.Detect(AppOptions.Parse([]).Display, false, false, false,
             key => key switch { "TERM" => term, "COLORTERM" => colorTerm, _ => null });
         Assert.Equal((ColorMode)expected, caps.Colors);
         Assert.True(caps.Interactive);
@@ -46,7 +46,7 @@ public sealed class CompatibilityTests
     [InlineData("REDUCE_MOTION")]
     public void ReducedMotionKeepsKeyboardInteraction(string variable)
     {
-        var caps = TerminalCapabilities.Detect(AppOptions.Parse([]), false, false, true,
+        var caps = TerminalCapabilities.Detect(AppOptions.Parse([]).Display, false, false, true,
             key => key == variable ? "1" : null);
         Assert.True(caps.ReducedMotion);
         Assert.True(caps.Interactive);
@@ -55,8 +55,8 @@ public sealed class CompatibilityTests
     [Fact]
     public void NonInteractiveStdinAndCiCannotLeaveAProcessWaitingForKeys()
     {
-        Assert.False(TerminalCapabilities.Detect(AppOptions.Parse([]), false, true, true, _ => null).Interactive);
-        Assert.False(TerminalCapabilities.Detect(AppOptions.Parse([]), false, false, true,
+        Assert.False(TerminalCapabilities.Detect(AppOptions.Parse([]).Display, false, true, true, _ => null).Interactive);
+        Assert.False(TerminalCapabilities.Detect(AppOptions.Parse([]).Display, false, false, true,
             key => key == "CI" ? "true" : null).Interactive);
     }
 

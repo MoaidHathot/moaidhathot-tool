@@ -4,7 +4,6 @@
 // dotnet run tools/measure-rendering.cs
 using System.Diagnostics;
 using System.Reflection;
-using System.Text;
 using System.Text.Json;
 
 var root = Environment.CurrentDirectory;
@@ -12,10 +11,11 @@ var path = args.Length > 0 ? args[0] : Path.Combine(root, "src/MoaidHathot/bin/R
 var assembly = Assembly.LoadFrom(Path.GetFullPath(path));
 var stateType = assembly.GetType("MoaidHathot.AppState", true)!;
 var rendererType = assembly.GetType("MoaidHathot.Rendering.CardRenderer", true)!;
-var writerType = assembly.GetType("MoaidHathot.Terminal.AnsiWriter", true)!;
-var modeType = assembly.GetType("MoaidHathot.Terminal.ColorMode", true)!;
+var engine = Assembly.LoadFrom(Path.Combine(Path.GetDirectoryName(assembly.Location)!, "Masrah.dll"));
+var writerType = engine.GetType("Masrah.AnsiWriter", true)!;
+var modeType = engine.GetType("Masrah.ColorMode", true)!;
 var render = rendererType.GetMethod("Render")!;
-var encode = writerType.GetMethod("Render")!;
+var encode = writerType.GetMethod("RenderMemory")!;
 var time = stateType.GetProperty("Time")!;
 var reports = new List<object>();
 foreach (var (width, height) in new[] { (119, 40), (79, 24) })
@@ -30,11 +30,11 @@ foreach (var (width, height) in new[] { (119, 40), (79, 24) })
         time.SetValue(state, 3 + frame / 60.0);
         var started = Stopwatch.GetTimestamp();
         var canvas = render.Invoke(renderer, [width, height, state, false]);
-        var ansi = (string)encode.Invoke(writer, [canvas])!;
+        var ansi = (ReadOnlyMemory<byte>)encode.Invoke(writer, [canvas])!;
         var elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         if (frame < 30) continue;
         timings.Add(elapsed);
-        bytes += Encoding.UTF8.GetByteCount(ansi);
+        bytes += ansi.Length;
     }
     timings.Sort();
     var median = timings[timings.Count / 2];
@@ -49,4 +49,4 @@ foreach (var (width, height) in new[] { (119, 40), (79, 24) })
 }
 Directory.CreateDirectory(Path.Combine(root, "artifacts/preview"));
 File.WriteAllText(Path.Combine(root, "artifacts/preview/rendering-metrics.json"),
-    JsonSerializer.Serialize(reports, new JsonSerializerOptions { WriteIndented = true }) + "\n");
+    JsonSerializer.Serialize(reports, new JsonSerializerOptions { WriteIndented = true, NewLine = "\n" }) + "\n");

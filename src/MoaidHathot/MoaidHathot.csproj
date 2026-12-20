@@ -8,17 +8,21 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>moaid</ToolCommandName>
     <PackageId>MoaidHathot</PackageId>
-    <Version>2.0.0</Version>
+    <Version>2.0.1</Version>
     <Authors>Moaid Hathot</Authors>
     <Description>Moaid Hathot's animated .NET calling card: Prism graphics, a profile portrait, open source, and social links.</Description>
-    <PackageReleaseNotes>Animated Prism and Constellation demos, three palettes, native Sixel portraits, an extended profile with LinkedIn and project links, responsive layouts, and accessible terminal fallbacks.</PackageReleaseNotes>
+    <PackageReleaseNotes>Prism and Constellation now use Masrah 0.5.0-alpha.2 for rendering, input, frame pacing and native Sixel portraits. Both package names include the engine and expose the same moaid command.</PackageReleaseNotes>
     <PackageTags>terminal;tui;profile;dotnet-tool;dnx</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/MoaidHathot/moaidhathot-tool</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageProjectUrl>https://moaid.codes</PackageProjectUrl>
+    <MasrahVersion Condition="'$(MasrahVersion)' == ''">0.5.0-alpha.2</MasrahVersion>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../Masrah/src/Masrah/Masrah.csproj" Condition="'$(UseMasrahSource)' == 'true'" />
+    <PackageReference Include="Masrah" Version="[$(MasrahVersion)]" Condition="'$(UseMasrahSource)' != 'true'" />
+    <Using Include="Masrah" />
     <Compile Include="../../moaidhathot.cs" Link="Program.cs" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
     <InternalsVisibleTo Include="MoaidHathot.Tests" />

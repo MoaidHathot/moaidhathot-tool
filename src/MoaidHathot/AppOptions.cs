@@ -4,6 +4,8 @@ namespace MoaidHathot;
 
 internal sealed record AppOptions
 {
+    public DisplayOptions Display => new(Color, Image, Ascii, NoMotion, Plain || Json, NoMouse: true, CellSize, Fps)
+        { AutomaticImages = ImageProtocols.Sixel };
     public bool Help { get; private set; }
     public bool Version { get; private set; }
     public bool Plain { get; private set; }
@@ -21,7 +23,7 @@ internal sealed record AppOptions
     public double? Duration { get; private set; }
     public string Color { get; private set; } = "auto";
     public string Image { get; private set; } = "auto";
-    public (int Width, int Height)? CellSize { get; private set; }
+    public CellPixels? CellSize { get; private set; }
 
     public static AppOptions Parse(string[] args)
     {
@@ -90,12 +92,9 @@ internal sealed record AppOptions
                         throw new ArgumentException("--image must be auto, sixel, or blocks.");
                     break;
                 case "--cell-size":
-                    var parts = Value().ToLowerInvariant().Split('x');
-                    if (parts.Length != 2 || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var cellWidth)
-                        || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var cellHeight)
-                        || cellWidth is < 1 or > 64 || cellHeight is < 1 or > 128)
+                    if (!CellPixels.TryParse(Value(), out var cellSize))
                         throw new ArgumentException("--cell-size must be WIDTHxHEIGHT in pixels (width 1..64, height 1..128).");
-                    result.CellSize = (cellWidth, cellHeight);
+                    result.CellSize = cellSize;
                     break;
                 case "--": break;
                 default: throw new ArgumentException($"Unknown option: {option}. Try --help.");

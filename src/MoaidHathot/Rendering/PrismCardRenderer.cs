@@ -7,17 +7,17 @@ internal sealed class PrismCardRenderer(bool ascii)
 
     public void Render(Canvas c, Theme theme, AppState state, bool snapshot)
     {
-        Backdrop(c, theme, state.Time);
         var spacious = c.Width >= 112 && c.Height >= 38;
         var width = Math.Min(118, c.Width - (spacious ? 4 : 2));
         var height = spacious ? 36 : 22;
         var x = (c.Width - width) / 2;
         var y = (c.Height - height - 2) / 2;
+        Backdrop(c, theme, state.Time, new Rect(x, y, width, height));
         var paper = Rgb.Lerp(theme.Surface, theme.Background, 0.35);
         var age = snapshot || !state.MotionActive ? 1 : Math.Clamp((state.Time - state.DemoChangedAt) / 0.9, 0, 1);
         var entrance = 1 - Math.Pow(1 - age, 3);
 
-        c.Box(x, y, width, height, Rgb.Lerp(paper, theme.Secondary, 0.4), paper, ascii);
+        c.Box(new Rect(x, y, width, height), Rgb.Lerp(paper, theme.Secondary, 0.4), paper);
         Corner(c, x, y, theme.Primary, paper, true);
         Corner(c, x + width - 1, y + height - 1, theme.Secondary, paper, false);
         c.Text(x + 3, y + 1, " 02 ", theme.Background, true, background: theme.Primary);
@@ -38,7 +38,7 @@ internal sealed class PrismCardRenderer(bool ascii)
     {
         portrait.Draw(c, x + 4, y + 5, 22, 11, theme, state.Time, ascii, paper);
         c.Text(x + 30, y + 4, "T H E  P E R S O N  B E H I N D  T H E  C O D E", theme.Muted);
-        PixelFont.Draw(c, x + 30, y + 6, "MOAID HATHOT", theme, state.Time * 0.32, ascii);
+        PixelFont.Draw(c, x + 30, y + 6, "MOAID HATHOT", theme, state.Time * 0.32, shadow: false);
         c.Text(x + 30, y + 11, Profile.Title, theme.Text, true);
         MicrosoftMark(c, x + 30, y + 13);
         c.Text(x + 34, y + 13, Profile.Company, theme.Text, true);
@@ -159,12 +159,13 @@ internal sealed class PrismCardRenderer(bool ascii)
         c.Set(x, y + (upper ? 1 : -1), ascii ? '|' : '┃', color, paper);
     }
 
-    private void Backdrop(Canvas c, Theme theme, double time)
+    private void Backdrop(Canvas c, Theme theme, double time, Rect card)
     {
         c.Clear(theme.Background);
         for (var y = 0; y < c.Height; y++)
         for (var x = 0; x < c.Width; x++)
         {
+            if (card.Contains(x, y)) { x = card.Right - 1; continue; }
             var u = x / (double)c.Width;
             var v = y / (double)c.Height;
             var band = Math.Exp(-Math.Pow(u - v * 0.34 - 0.15 - Math.Sin(time * 0.12) * 0.06, 2) * 55);
@@ -177,6 +178,7 @@ internal sealed class PrismCardRenderer(bool ascii)
         {
             var x = (i * 71 + 13) % c.Width;
             var y = (i * i * 7 + 5) % c.Height;
+            if (card.Contains(x, y)) continue;
             var sparkle = 0.18 + Math.Round((Math.Sin(time * 0.7 + i) + 1) * 2) / 4 * 0.3;
             c.Set(x, y, i % 9 == 0 ? '+' : ascii ? '.' : '·', Rgb.Lerp(theme.Background, theme.Secondary, sparkle));
         }

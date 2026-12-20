@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <RestoreAdditionalProjectSources Condition="'$(MasrahFeed)' != ''">$(RestoreAdditionalProjectSources);$(MasrahFeed)</RestoreAdditionalProjectSources>
+    <!-- Preserve -c Release for sibling projects outside the card solution. -->
+    <ShouldUnsetParentConfigurationAndPlatform Condition="'$(UseMasrahSource)' == 'true'">false</ShouldUnsetParentConfigurationAndPlatform>
+  </PropertyGroup>
+</Project>

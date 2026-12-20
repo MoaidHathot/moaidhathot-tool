@@ -15,7 +15,15 @@ internal sealed class CardRenderer(bool ascii = false)
     {
         if (canvas is null || canvas.Width != width || canvas.Height != height)
             canvas = new Canvas(width, height);
-        canvas.NativePortrait = NativePortrait && !snapshot && !ascii;
+        canvas.NativeImages = NativePortrait && !snapshot && !ascii;
+        canvas.Ascii = ascii;
+        Draw(canvas, state, snapshot);
+        return canvas;
+    }
+
+    public void Draw(Canvas canvas, AppState state, bool snapshot)
+    {
+        var (width, height) = (canvas.Width, canvas.Height);
         var theme = state.Palette(snapshot);
         MaxScroll = 0;
         if (state.DemoIndex == 1 && width >= 72 && height >= 24)
@@ -41,7 +49,6 @@ internal sealed class CardRenderer(bool ascii = false)
             canvas.Text(1, height - 1, state.Notice, theme.Accent, maxWidth: width - 2);
         }
         state.RevealSelectedLink = false;
-        return canvas;
     }
 
     private void Backdrop(Canvas c, Theme theme, double time)
@@ -69,7 +76,7 @@ internal sealed class CardRenderer(bool ascii = false)
 
     private void Frame(Canvas c, int x, int y, int width, int height, Theme theme, double time)
     {
-        c.Box(x, y, width, height, theme.Primary, theme.Surface, ascii);
+        c.Box(new Rect(x, y, width, height), theme.Primary, theme.Surface);
         for (var col = 1; col < width - 1; col++)
         {
             var color = theme.Spectrum(col / (double)width * 0.7 + time * 0.015);
@@ -111,8 +118,8 @@ internal sealed class CardRenderer(bool ascii = false)
         Frame(c, x, y, width, 36, theme, state.Time);
         Header(c, x, y, width, theme, true);
         c.Text(x + 4, y + 5, "H E L L O ,  T E R M I N A L .", theme.Muted);
-        PixelFont.Draw(c, x + 4, y + 7, "MOAID", theme, state.Time, ascii);
-        PixelFont.Draw(c, x + 4, y + 12, "HATHOT", theme, state.Time + 1, ascii);
+        PixelFont.Draw(c, x + 4, y + 7, "MOAID", theme, state.Time, shadow: false);
+        PixelFont.Draw(c, x + 4, y + 12, "HATHOT", theme, state.Time + 1, shadow: false);
         c.Text(x + 4, y + 17, Profile.Title, theme.Text, true);
         MicrosoftMark(c, x + 4, y + 19);
         c.Text(x + 8, y + 19, Profile.Company, theme.Text);
@@ -135,7 +142,7 @@ internal sealed class CardRenderer(bool ascii = false)
             var next = x + 4 + available * (i + 1) / 4;
             var color = theme.Spectrum(i * 0.22);
             var background = Rgb.Lerp(theme.Surface, color, 0.055);
-            c.Box(left, y + 24, next - left - 1, 4, Rgb.Lerp(theme.Surface, color, 0.4), background, ascii);
+            c.Box(new Rect(left, y + 24, next - left - 1, 4), Rgb.Lerp(theme.Surface, color, 0.4), background);
             c.Text(left + 2, y + 25, $"0{i + 1}", color.Scale(0.65));
             c.Text(left + 6, y + 25, Profile.Interests[i], color, true);
             c.Text(left + 2, y + 26, subtitles[i], theme.Muted, maxWidth: next - left - 5);
@@ -163,7 +170,7 @@ internal sealed class CardRenderer(bool ascii = false)
         Rgb color, Theme theme, bool selected)
     {
         var background = Rgb.Lerp(theme.Surface, color, selected ? 0.18 : 0.035);
-        c.Box(x, y, width, 4, Rgb.Lerp(theme.Surface, color, selected ? 1 : 0.35), background, ascii);
+        c.Box(new Rect(x, y, width, 4), Rgb.Lerp(theme.Surface, color, selected ? 1 : 0.35), background);
         c.Text(x + 2, y + 1, $" {key} ", theme.Background, true, background: color);
         c.Text(x + 7, y + 1, label, theme.Text, true);
         if (selected)
@@ -179,8 +186,8 @@ internal sealed class CardRenderer(bool ascii = false)
         var y = (c.Height - 24) / 2;
         Frame(c, x, y, width, 22, theme, state.Time);
         Header(c, x, y, width, theme, false);
-        PixelFont.Draw(c, x + 3, y + 4, "MOAID", theme, state.Time, ascii);
-        PixelFont.Draw(c, x + 3, y + 8, "HATHOT", theme, state.Time + 1, ascii);
+        PixelFont.Draw(c, x + 3, y + 4, "MOAID", theme, state.Time, shadow: false);
+        PixelFont.Draw(c, x + 3, y + 8, "HATHOT", theme, state.Time + 1, shadow: false);
         c.Text(x + 3, y + 13, Profile.Title, theme.Text, true);
         c.Text(x + 3, y + 14, $"@ {Profile.Company}", theme.Primary);
         c.Text(x + 3, y + 15, Profile.Location, theme.Muted);
@@ -264,7 +271,7 @@ internal sealed class CardRenderer(bool ascii = false)
 
     private void Help(Canvas c, Theme theme, AppState state)
     {
-        c.Portrait = null;
+        c.Images.Clear();
         for (var i = 0; i < c.Cells.Length; i++)
         {
             var cell = c.Cells[i];
@@ -274,7 +281,7 @@ internal sealed class CardRenderer(bool ascii = false)
         var height = Math.Min(21, Math.Max(4, c.Height - 2));
         var x = (c.Width - width) / 2;
         var y = (c.Height - height) / 2;
-        c.Box(x, y, width, height, theme.Primary, theme.Surface, ascii);
+        c.Box(new Rect(x, y, width, height), theme.Primary, theme.Surface);
         c.Text(x + 2, y, " THE LITTLE DETAILS ", theme.Primary, true, maxWidth: width - 4);
         var lines = new List<StyledLine>();
         string[] help =

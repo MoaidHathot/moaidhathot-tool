@@ -1,5 +1,5 @@
 using MoaidHathot.Rendering;
-using MoaidHathot.Terminal;
+using Masrah;
 using Xunit;
 
 namespace MoaidHathot.Tests;
@@ -139,13 +139,13 @@ public sealed class ProfileAndMotionTests
         state.Time += 0.25;
         var middle = state.Palette();
         Assert.NotEqual(initial.Primary, middle.Primary);
-        Assert.NotEqual(Theme.All[1].Primary, middle.Primary);
+        Assert.NotEqual(Themes.Ember.Primary, middle.Primary);
         state.SelectTheme(2);
         Assert.Equal(middle.Primary, state.Palette().Primary);
         state.Handle(Key(ConsoleKey.Spacebar), 0);
-        Assert.Equal(Theme.All[2], state.Palette());
+        Assert.Equal(Themes.Glacier, state.Palette());
         state.Handle(Key(ConsoleKey.Spacebar), 0);
-        Assert.Equal(Theme.All[2], state.Palette());
+        Assert.Equal(Themes.Glacier, state.Palette());
     }
 
     [Fact]
@@ -193,6 +193,6 @@ public sealed class ProfileAndMotionTests
         Assert.EndsWith(AnsiWriter.EndFrame, output);
         Assert.Empty(writer.Render(frame));
         Assert.DoesNotContain("2026", writer.Snapshot(frame));
-        Assert.Contains(AnsiWriter.EndFrame, TerminalSession.Leave);
+        Assert.Contains(AnsiWriter.EndFrame, TerminalSession.LeaveScreen);
     }
 }

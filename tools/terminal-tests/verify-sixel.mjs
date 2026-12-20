@@ -1,21 +1,13 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import pty from 'node-pty';
+import { pty, root, app, dotnet, env } from './pty.mjs';
 import { chromium } from 'playwright';
 
 const require = createRequire(import.meta.url);
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const output = path.join(root, 'artifacts/preview');
-const app = path.join(root, 'src/MoaidHathot/bin/Release/net10.0/MoaidHathot.dll');
-const dotnet = process.platform === 'win32'
-  ? spawnSync('where.exe', ['dotnet.exe'], { encoding: 'utf8' }).stdout.trim().split(/\r?\n/)[0] : 'dotnet';
-const env = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' };
-for (const key of ['CI', 'NO_COLOR', 'NO_MOTION', 'REDUCE_MOTION']) delete env[key];
 await mkdir(output, { recursive: true });
 const passed = [];
 function check(name, assertion) { assertion(); passed.push(name); console.log(`PASS ${name}`); }
@@ -25,7 +17,7 @@ async function until(predicate, description, timeout = 10_000) {
   throw new Error(`Timed out: ${description}`);
 }
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, channel: process.env.MASRAH_BROWSER || undefined });
 const page = await browser.newPage({ viewport: { width: 1800, height: 1200 }, deviceScaleFactor: 1 });
 let child;
 let active = false;

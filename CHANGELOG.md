@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.1 — 2026-12-20
+
+- Bundle Masrah 0.5.0-alpha.2 in both `MoaidHathot` and `MoaidHathot.Tool`.
+  The `moaid` command uses the engine for animation timing, keyboard input,
+  canvas rendering, terminal cleanup and Sixel portraits.
+- Preserve the Prism and Constellation layouts, three palettes, embedded photo,
+  keyboard controls and text/JSON exports. Automatic portraits use negotiated
+  Sixel with a block fallback, including during terminal resizes.
+
 ## 2.0.0 — 2026-10-28
 
 - Replace the original profile table with an animated terminal calling card.

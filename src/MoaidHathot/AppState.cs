@@ -25,7 +25,7 @@ internal sealed class AppState
 
     public Theme Palette(bool snapshot = false)
     {
-        var target = Theme.All[ThemeIndex];
+        var target = CardStyle.Palettes[ThemeIndex];
         if (snapshot || !MotionActive || previousTheme is null)
             return target;
         var amount = Math.Clamp((Time - themeChangedAt) / 0.55, 0, 1);
@@ -36,7 +36,7 @@ internal sealed class AppState
     public void SelectTheme(int index)
     {
         if (index == ThemeIndex) return;
-        previousTheme = MotionActive ? Palette() : Theme.All[index];
+        previousTheme = MotionActive ? Palette() : CardStyle.Palettes[index];
         ThemeIndex = index;
         themeChangedAt = Time;
     }
@@ -63,7 +63,7 @@ internal sealed class AppState
         else if (key.Key == ConsoleKey.PageDown) Scroll = Math.Min(maxScroll, Scroll + 8);
         else if (key.Key == ConsoleKey.Home) Scroll = 0;
         else if (key.Key == ConsoleKey.End) Scroll = maxScroll;
-        else if (key.Key == ConsoleKey.T) SelectTheme((ThemeIndex + 1) % Theme.All.Length);
+        else if (key.Key == ConsoleKey.T) SelectTheme((ThemeIndex + 1) % CardStyle.Palettes.Length);
         else if (key.Key is ConsoleKey.D1 or ConsoleKey.NumPad1) SelectTheme(0);
         else if (key.Key is ConsoleKey.D2 or ConsoleKey.NumPad2) SelectTheme(1);
         else if (key.Key is ConsoleKey.D3 or ConsoleKey.NumPad3) SelectTheme(2);

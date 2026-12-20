@@ -3,24 +3,16 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import pty from 'node-pty';
+import { pty, root, app, dotnet, env as baseEnv } from './pty.mjs';
 import headless from '@xterm/headless';
 import { chromium } from 'playwright';
 
 const require = createRequire(import.meta.url);
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const dotnet = process.platform === 'win32'
-  ? spawnSync('where.exe', ['dotnet.exe'], { encoding: 'utf8' }).stdout.trim().split(/\r?\n/)[0]
-  : 'dotnet';
-const app = path.join(root, 'src/MoaidHathot/bin/Release/net10.0/MoaidHathot.dll');
 const output = path.join(root, 'artifacts/preview');
 await mkdir(output, { recursive: true });
 const passed = [];
 const captures = [];
-const baseEnv = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' };
-for (const key of ['NO_COLOR', 'NO_MOTION', 'REDUCE_MOTION', 'CI']) delete baseEnv[key];
 
 function check(name, assertion) {
   assertion();
@@ -230,7 +222,7 @@ async function integrationChecks() {
 }
 
 async function renderPreviews() {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, channel: process.env.MASRAH_BROWSER || undefined });
   try {
     const page = await browser.newPage({ viewport: { width: 1600, height: 1100 }, deviceScaleFactor: 1 });
     const xtermJs = require.resolve('@xterm/xterm');
@@ -427,8 +419,10 @@ async function demoChecks() {
 }
 
 async function packageChecks() {
-  const feed = path.join(root, 'artifacts/packages');
-  const version = process.env.MOAID_PACKAGE_VERSION ?? '2.0.0';
+  const feed = process.env.MOAID_PACKAGE_FEED ?? path.join(root, 'artifacts/packages');
+  const project = await readFile(path.join(root, 'src/MoaidHathot/MoaidHathot.csproj'), 'utf8');
+  const version = process.env.MOAID_PACKAGE_VERSION ?? project.match(/<Version>([^<]+)<\/Version>/)?.[1];
+  assert.ok(version, 'No package version specified');
   for (const id of ['MoaidHathot', 'MoaidHathot.Tool']) {
     const reference = `${id}@${version}`;
     const p = terminal(['--source', feed, reference, '--', '--no-motion'], 120, 40, {}, ['tool', 'exec']);
@@ -463,6 +457,13 @@ async function packageChecks() {
       check(`DNX ${reference}: clean exit`, () => {
         assert.equal(result.exitCode, 0);
         assert.equal(p.term.buffer.active.type, 'normal');
+      });
+      const reported = spawnSync(dotnet, ['tool', 'exec', '--source', feed, reference, '--', '--version'], {
+        cwd: root, env: baseEnv, encoding: 'utf8', timeout: 20_000, windowsHide: true,
+      });
+      check(`DNX ${reference}: reports the requested release`, () => {
+        assert.equal(reported.status, 0, reported.stderr);
+        assert.equal(reported.stdout.trim(), `MoaidHathot ${version}`);
       });
       const json = spawnSync(dotnet, ['tool', 'exec', '--source', feed, reference, '--', '--json'], {
         cwd: root, env: baseEnv, encoding: 'utf8', timeout: 20_000, windowsHide: true,

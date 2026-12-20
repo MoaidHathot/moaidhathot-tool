@@ -8,7 +8,7 @@ internal sealed class ProfileDetailsRenderer(bool ascii)
 
     public int Render(Canvas c, Theme theme, AppState state)
     {
-        c.Portrait = null;
+        c.Images.Clear();
         for (var i = 0; i < c.Cells.Length; i++)
         {
             var cell = c.Cells[i];
@@ -18,7 +18,7 @@ internal sealed class ProfileDetailsRenderer(bool ascii)
         var height = Math.Max(4, Math.Min(36, c.Height - 2));
         var x = Math.Max(0, (c.Width - width) / 2);
         var y = Math.Max(0, (c.Height - height) / 2);
-        c.Box(x, y, width, height, theme.Primary, theme.Surface, ascii);
+        c.Box(new Rect(x, y, width, height), theme.Primary, theme.Surface);
         c.Text(x + 2, y, " ABOUT MOAID ", theme.Primary, true, maxWidth: width - 4);
         var withPortrait = width >= 92 && height >= 28;
         var textX = x + (withPortrait ? 35 : 2);

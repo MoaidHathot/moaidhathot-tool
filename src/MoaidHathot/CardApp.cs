@@ -3,12 +3,13 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using MoaidHathot.Rendering;
-using MoaidHathot.Terminal;
 
 namespace MoaidHathot;
 
 internal static class CardApp
 {
+    internal static bool UsePlainText(TerminalCapabilities capabilities) => capabilities.Colors == ColorMode.None;
+
     public static async Task<int> RunAsync(string[] args)
     {
         AppOptions options;
@@ -39,147 +40,70 @@ internal static class CardApp
             return 0;
         }
 
-        var capabilities = TerminalCapabilities.Detect(options);
-        if (capabilities.Colors == ColorMode.None)
+        var capabilities = TerminalCapabilities.Detect(options.Display);
+        if (UsePlainText(capabilities))
         {
             Console.WriteLine(Profile.PlainText);
             return 0;
         }
-        var live = capabilities.Interactive && !options.Once;
-        if (!TerminalSession.TryOpen(live, out var session))
+        var renderer = new CardRenderer(capabilities.Ascii);
+        var state = new AppState
         {
-            Console.WriteLine(Profile.PlainText);
-            return 0;
-        }
-        using (session)
+            ThemeIndex = options.Theme, DemoIndex = options.DemoIndex,
+            Paused = capabilities.ReducedMotion, About = options.About
+        };
+        if (!capabilities.Interactive || options.Once)
         {
-            try
+            if (!TerminalSession.TryOpen(false, false, out var session))
             {
-                var renderer = new CardRenderer(capabilities.Ascii);
-                var writer = new AnsiWriter(capabilities.Colors, capabilities.Hyperlinks, capabilities.SynchronizedUpdates);
-                var state = new AppState
-                {
-                    ThemeIndex = options.Theme, DemoIndex = options.DemoIndex,
-                    Paused = capabilities.ReducedMotion, About = options.About
-                };
-                if (!live)
-                {
-                    var size = Console.IsOutputRedirected ? (Width: 120, Height: 40) : TerminalSession.Size();
-                    var frame = renderer.Render(options.Width ?? size.Width, options.Height ?? size.Height, state, true);
-                    // A non-interactive snapshot cannot scroll. Preserve every profile field.
-                    Console.Write(renderer.MaxScroll > 0 ? Profile.PlainText + Environment.NewLine : writer.Snapshot(frame));
-                    return 0;
-                }
-                return await AnimateAsync(options, renderer, writer, state, session, capabilities);
+                Console.WriteLine(Profile.PlainText);
+                return 0;
             }
-            catch (IOException)
+            using (session)
             {
-                // Closing a terminal or a downstream pipe is a normal way to end the card.
+                var size = Console.IsOutputRedirected ? (Width: 120, Height: 40) : TerminalSession.Size();
+                var frame = renderer.Render(options.Width ?? size.Width, options.Height ?? size.Height, state, true);
+                var writer = new AnsiWriter(capabilities.Colors, capabilities.Hyperlinks);
+                Console.Write(renderer.MaxScroll > 0 ? Profile.PlainText + Environment.NewLine : writer.Snapshot(frame));
                 return 0;
             }
         }
-    }
 
-    private static async Task<int> AnimateAsync(AppOptions options, CardRenderer renderer, AnsiWriter writer, AppState state,
-        TerminalSession session, TerminalCapabilities capabilities)
-    {
-        using var cancellation = new CancellationTokenSource();
-        ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; cancellation.Cancel(); };
-        Console.CancelKeyPress += handler;
-        try
+        var tour = options.Tour;
+        var noticeUntil = TimeSpan.Zero;
+        var app = Stage.Create().WithDisplay(options.Display).ExitOnEscape(false);
+        if (options.Duration.HasValue || tour) app.WithDuration(TimeSpan.FromSeconds(options.Duration ?? 12));
+        app.Draw(frame =>
         {
-            var watch = Stopwatch.StartNew();
-            var reports = new TerminalReports();
-            var input = new TerminalInput(reports);
-            var imageQueries = !capabilities.Ascii && options.Image != "blocks";
-            var reportRevision = -1;
-            if (imageQueries)
+            state.Time = 3 + frame.Seconds;
+            foreach (var input in frame.Input.Events)
             {
-                input.ExpectReports(0.35);
-                Console.Write(TerminalReports.Query);
+                if (input is not KeyInput key) continue;
+                var action = state.Handle(new ConsoleKeyInfo(key.Char, key.Key, key.Shift, key.Alt, key.Control), renderer.MaxScroll);
+                if (key.Key is ConsoleKey.T or ConsoleKey.D1 or ConsoleKey.D2 or ConsoleKey.D3
+                    or ConsoleKey.NumPad1 or ConsoleKey.NumPad2 or ConsoleKey.NumPad3
+                    or ConsoleKey.D or ConsoleKey.LeftArrow or ConsoleKey.RightArrow) tour = false;
+                if (action != InputAction.None)
+                {
+                    state.Notice = OpenLink(Profile.Links.Single(link => link.Action == action).Url);
+                    noticeUntil = frame.Elapsed + TimeSpan.FromSeconds(4);
+                }
             }
-            var previous = watch.Elapsed.TotalSeconds;
-            var previousSize = (Width: 0, Height: 0);
-            var pacer = new FramePacer(options.Fps);
-            var noticeUntil = 0.0;
-            var duration = options.Duration ?? (options.Tour ? 12 : double.PositiveInfinity);
-            var tour = options.Tour;
-            var tourTime = 0.0;
-            var dirty = true;
-            while (!state.Quit && !cancellation.IsCancellationRequested && watch.Elapsed.TotalSeconds < duration)
+            if (state.Quit) { frame.Quit(); return; }
+            if (state.Notice is not null)
             {
-                var now = watch.Elapsed.TotalSeconds;
-                var elapsed = Math.Min(0.1, now - previous);
-                previous = now;
-                if (state.MotionActive)
-                {
-                    state.Time += elapsed;
-                    tourTime += elapsed;
-                }
-                input.Pump(now);
-                while (input.TryRead(out var received))
-                {
-                    var key = AppState.NormalizeKey(received);
-                    var action = state.Handle(key, renderer.MaxScroll);
-                    dirty = true;
-                    if (key.Key is ConsoleKey.T or ConsoleKey.D1 or ConsoleKey.D2 or ConsoleKey.D3
-                        or ConsoleKey.NumPad1 or ConsoleKey.NumPad2 or ConsoleKey.NumPad3
-                        or ConsoleKey.D or ConsoleKey.LeftArrow or ConsoleKey.RightArrow)
-                        tour = false;
-                    if (action != InputAction.None)
-                    {
-                        state.Notice = OpenLink(Profile.Links.Single(link => link.Action == action).Url);
-                        noticeUntil = now + 4;
-                    }
-                }
-                if (state.Quit)
-                    break;
-                if (state.Notice is not null && now >= noticeUntil)
-                {
-                    state.Notice = null;
-                    dirty = true;
-                }
-                if (tour && state.MotionActive)
-                    state.SelectTheme((options.Theme + (int)(tourTime / 4)) % Theme.All.Length);
-                if (reports.Revision != reportRevision)
-                {
-                    reportRevision = reports.Revision;
-                    renderer.NativePortrait = reports.UseSixel(options, capabilities.Ascii);
-                    writer.ImagePixels = reports.ImagePixels(options);
-                    writer.SixelDisplayMode = reports.SixelDisplayMode;
-                    dirty = true;
-                }
-                var size = TerminalSession.Size();
-                if (size != previousSize)
-                {
-                    if (imageQueries && previousSize.Width != 0)
-                    {
-                        input.ExpectReports(now + 0.35);
-                        reports.ExpectSizeReply();
-                        renderer.NativePortrait = reports.UseSixel(options, capabilities.Ascii);
-                        Console.Write(TerminalReports.SizeQuery);
-                    }
-                    previousSize = size;
-                    state.RevealSelectedLink = state.SelectedLink >= 0;
-                    dirty = true;
-                }
-                if (dirty || (state.MotionActive && pacer.IsDue(now)))
-                {
-                    var frame = renderer.Render(size.Width, size.Height, state);
-                    var update = writer.Render(frame);
-                    if (writer.EmittedNativeImage)
-                        session.RestoreSixelMode = writer.RestoreSixelMode;
-                    if (update.Length > 0)
-                        Console.Write(update);
-                    dirty = false;
-                    pacer.Presented(watch.Elapsed.TotalSeconds);
-                }
-                await Task.Delay(pacer.PollDelay(watch.Elapsed.TotalSeconds, state.MotionActive), cancellation.Token);
+                if (frame.Elapsed >= noticeUntil) state.Notice = null;
+                else frame.RedrawAfter(noticeUntil - frame.Elapsed);
             }
-            return cancellation.IsCancellationRequested ? 130 : 0;
-        }
-        catch (OperationCanceledException) { return 130; }
-        finally { Console.CancelKeyPress -= handler; }
+            if (tour && state.MotionActive)
+                state.SelectTheme((options.Theme + (int)(frame.Seconds / 4)) % CardStyle.Palettes.Length);
+            if (frame.Resized) state.RevealSelectedLink = state.SelectedLink >= 0;
+            frame.Paused = !state.MotionActive;
+            renderer.Draw(frame.Canvas, state, frame.Snapshot);
+            frame.RequestNextFrame();
+        });
+        try { return await app.RunAsync(); }
+        catch (IOException) { return 0; }
     }
 
     private static string OpenLink(string url)

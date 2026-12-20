@@ -1,10 +1,13 @@
 param(
     [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$')]
-    [string] $Version = '2.0.0',
+    [string] $Version,
     [ValidateRange(1, 15)] [int] $TimeoutMinutes = 10
 )
 
 $ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+$project = Join-Path $root 'src/MoaidHathot/MoaidHathot.csproj'
+if (!$Version) { $Version = ([xml](Get-Content -Raw -LiteralPath $project)).Project.PropertyGroup.Version }
 $pending = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $pending.Add('MoaidHathot') | Out-Null
 $pending.Add('MoaidHathot.Tool') | Out-Null
@@ -42,7 +45,6 @@ if ($pending.Count -gt 0) {
     throw "Public package metadata is not available yet: $($pending -join ', '). Upload acceptance and indexing are separate steps."
 }
 
-$root = Split-Path $PSScriptRoot -Parent
 $directory = Join-Path $root 'artifacts/release'
 [IO.Directory]::CreateDirectory($directory) | Out-Null
 $report = Join-Path $directory "nuget-$Version.json"

@@ -10,16 +10,6 @@ internal sealed class PrismScene
     private Vector3[] backdrop = [];
     private bool[] edges = [];
     private static readonly Vector3 Camera = new(0, 0, 5);
-    private static readonly (Vector2 Start, Vector2 End)[] Strokes =
-    [
-        (new(-1.38f, -0.65f), new(-1.38f, 0.72f)),
-        (new(-1.38f, 0.72f), new(-0.83f, 0.05f)),
-        (new(-0.83f, 0.05f), new(-0.28f, 0.72f)),
-        (new(-0.28f, -0.65f), new(-0.28f, 0.72f)),
-        (new(0.34f, -0.65f), new(0.34f, 0.72f)),
-        (new(1.40f, -0.65f), new(1.40f, 0.72f)),
-        (new(0.34f, 0.04f), new(1.40f, 0.04f))
-    ];
 
     public void Draw(Canvas canvas, int x, int y, int columns, int rows, Theme theme,
         double time, bool ascii, Rgb paper, double entrance)
@@ -48,7 +38,7 @@ internal sealed class PrismScene
         var light = Vector3.Normalize(new Vector3(-0.6f + MathF.Sin(t * 0.5f) * 0.35f, 0.8f, 1.1f));
         var rimLight = Vector3.Normalize(new Vector3(0.8f, -0.1f, 0.55f));
         var lighting = new Lighting(rotation, inverse, origin, light, rimLight, primary, secondary, accent, t);
-        Array.Fill(s.Depth, float.PositiveInfinity);
+        var depths = s.Depth;
 
         for (var py = 0; py < s.Height; py++)
         for (var px = 0; px < s.Width; px++)
@@ -70,7 +60,7 @@ internal sealed class PrismScene
             }
             backdrop[index] = color;
             s.Pixels[index] = Trace(direction, lighting, out var shaded, out var distance) ? shaded : color;
-            s.Depth[index] = distance;
+            depths[index] = distance;
         }
 
         // Supersample only silhouettes and depth discontinuities. Subpixel movement
@@ -80,9 +70,9 @@ internal sealed class PrismScene
         for (var px = 1; px < s.Width - 1; px++)
         {
             var index = py * s.Width + px;
-            var depth = s.Depth[index];
-            edges[index] = Edge(depth, s.Depth[index - 1]) || Edge(depth, s.Depth[index + 1])
-                || Edge(depth, s.Depth[index - s.Width]) || Edge(depth, s.Depth[index + s.Width]);
+            var depth = depths[index];
+            edges[index] = Edge(depth, depths[index - 1]) || Edge(depth, depths[index + 1])
+                || Edge(depth, depths[index - s.Width]) || Edge(depth, depths[index + s.Width]);
         }
         for (var py = 1; py < s.Height - 1; py++)
         for (var px = 1; px < s.Width - 1; px++)
@@ -100,7 +90,7 @@ internal sealed class PrismScene
                 nearest = MathF.Min(nearest, distance);
             }
             s.Pixels[index] = sum * 0.25f;
-            s.Depth[index] = nearest;
+            depths[index] = nearest;
         }
 
         // A soft screen-space reflection follows the actual shaded emblem.
@@ -161,7 +151,7 @@ internal sealed class PrismScene
             var strength = 0.11f + 0.18f * MathF.Pow((MathF.Sin(t * 0.8f + i) + 1) * 0.5f, 3);
             s.Glow(px, py, i % 3 == 0 ? accent : secondary, 0.65f, strength, 7);
         }
-        s.Present(canvas, x, y, ascii, paper);
+        s.Present(canvas, x, y, paper);
     }
 
     private readonly record struct Lighting(Matrix4x4 Rotation, Matrix4x4 Inverse, Vector3 Origin,
@@ -172,12 +162,24 @@ internal sealed class PrismScene
         color = Vector3.Zero;
         distance = float.PositiveInfinity;
         var ray = Vector3.TransformNormal(direction, lighting.Inverse);
+        // The local extrusion including bevel and hit tolerance fits |z| < .28.
+        // Reject rays whose entire slab segment misses the expanded stroke bounds.
+        // Keep the original sphere entry for surviving rays to preserve coverage.
+        if (ray.Z >= 0) return false;
+        var entry = (.28f - lighting.Origin.Z) / ray.Z;
+        var exit = (-.28f - lighting.Origin.Z) / ray.Z;
+        var nearPoint = lighting.Origin + ray * entry;
+        var farPoint = lighting.Origin + ray * exit;
+        var min = Vector3.Min(nearPoint, farPoint);
+        var max = Vector3.Max(nearPoint, farPoint);
+        if (min.Y > .91f || max.Y < -.84f || min.X > 1.59f || max.X < -1.57f || min.X > -.09f && max.X < .15f)
+            return false;
         var b = Vector3.Dot(lighting.Origin, ray);
         var discriminant = b * b - (lighting.Origin.LengthSquared() - 3.6f);
         if (discriminant <= 0) return false;
         var root = MathF.Sqrt(discriminant);
         var travel = -b - root;
-        var far = -b + root;
+        var far = MathF.Min(-b + root, exit);
         for (var step = 0; step < 44 && travel < far; step++)
         {
             var point = lighting.Origin + ray * travel;
@@ -225,14 +227,25 @@ internal sealed class PrismScene
 
     private static float Distance(Vector3 point)
     {
-        var p = new Vector2(point.X, point.Y);
-        var best = float.PositiveInfinity;
-        foreach (var (start, end) in Strokes)
+        // All four uprights have the same endpoints in Y. Evaluate the
+        // common projection once and use only the nearest upright in X.
+        float x = point.X, y = point.Y;
+        float dx = MathF.Min(MathF.Min(MathF.Abs(x + 1.38f), MathF.Abs(x + .28f)),
+            MathF.Min(MathF.Abs(x - .34f), MathF.Abs(x - 1.40f)));
+        float dy = y - Math.Clamp(y, -.65f, .72f);
+        var best = dx * dx + dy * dy;
+        if (x < -.28f)
         {
-            var direction = end - start;
-            var along = Math.Clamp(Vector2.Dot(p - start, direction) / direction.LengthSquared(), 0, 1);
-            var squared = Vector2.DistanceSquared(p, start + direction * along);
-            best = MathF.Min(best, squared);
+            // The M diagonals mirror each other about their shared tip.
+            var local = new Vector2(MathF.Abs(x + .83f), y - .05f);
+            var stroke = new Vector2(.55f, .67f);
+            var along = Math.Clamp(Vector2.Dot(local, stroke) / stroke.LengthSquared(), 0, 1);
+            best = MathF.Min(best, Vector2.DistanceSquared(local, stroke * along));
+        }
+        else if (x > .34f && x < 1.40f)
+        {
+            float cross = y - .04f;
+            best = MathF.Min(best, cross * cross);
         }
         var q = new Vector2(MathF.Sqrt(best) - 0.13f, MathF.Abs(point.Z) - 0.22f);
         return Vector2.Max(q, Vector2.Zero).Length() + MathF.Min(MathF.Max(q.X, q.Y), 0) - 0.055f;
