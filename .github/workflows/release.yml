@@ -1,0 +1,78 @@
+name: Publish tested tools to NuGet.org
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of the GitHub release (without v)
+        required: true
+        type: string
+      package_sha256:
+        description: SHA-256 of the tested MoaidHathot archive
+        required: true
+        type: string
+      alias_sha256:
+        description: SHA-256 of the tested MoaidHathot.Tool archive
+        required: true
+        type: string
+
+permissions: {}
+concurrency: moaid-nuget-release
+
+jobs:
+  publish:
+    if: github.repository_id == '1108223789' && github.repository == 'MoaidHathot/moaidhathot-tool' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: nuget.org
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      # No checkout or build in the publishing job. These are the exact files
+      # tested through DNX and distributed through the local feed.
+      - name: Check tagged source, CI and both release assets
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          PRIMARY: ${{ inputs.package_sha256 }}
+          ALIAS: ${{ inputs.alias_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+          [[ "$PRIMARY" =~ ^[0-9a-fA-F]{64}$ && "$ALIAS" =~ ^[0-9a-fA-F]{64}$ ]]
+          tag="v$VERSION"
+          commit=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)
+          run=$(gh run list --workflow ci.yml --branch main --commit "$commit" --event push --status success --limit 1 --json url --jq '.[0].url // empty')
+          test -n "$run"
+          echo "Verified main CI: $run"
+          gh release download "$tag" --pattern "MoaidHathot.$VERSION.nupkg" --pattern "MoaidHathot.Tool.$VERSION.nupkg"
+          printf '%s  %s\n' "$PRIMARY" "MoaidHathot.$VERSION.nupkg" "$ALIAS" "MoaidHathot.Tool.$VERSION.nupkg" | sha256sum --strict -c
+          python3 - "$commit" <<'PY'
+          import os, sys, zipfile, xml.etree.ElementTree as xml
+          version = os.environ['VERSION']
+          for name in ('MoaidHathot', 'MoaidHathot.Tool'):
+              with zipfile.ZipFile(f'{name}.{version}.nupkg') as archive:
+                  spec = xml.fromstring(archive.read(name + '.nuspec')).find('{*}metadata')
+                  if (spec.findtext('{*}id'), spec.findtext('{*}version'), spec.find('{*}repository').get('commit')) != (name, version, sys.argv[1]):
+                      raise SystemExit(f'Unexpected identity or revision for {name}')
+          PY
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Exchange GitHub identity for a short-lived NuGet key
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER || 'MoaidHathot' }}
+      - name: Publish both package identities
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          set -euo pipefail
+          for id in MoaidHathot MoaidHathot.Tool; do
+            dotnet nuget push "$id.$VERSION.nupkg" --source https://api.nuget.org/v3/index.json --no-symbols --skip-duplicate
+          done
